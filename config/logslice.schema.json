@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "logslice.schema.json",
+  "title": "logslice configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["field", "max_lines"],
+  "properties": {
+    "field": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Whitespace field that holds the timestamp."
+    },
+    "max_lines": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Stop after this many matches; zero means unlimited."
+    }
+  }
+}
