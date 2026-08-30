@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# logslice: keep the log lines that fall inside an ISO 8601 time window.
+set -u
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=../lib/slice.sh
+. "$SCRIPT_DIR/../lib/slice.sh"
+
+FROM=""
+TO=""
+FIELD=""
+PATTERN=""
+INVERT=0
+MAX_LINES=""
+OUT=""
+STATS=0
+CONFIG="$SCRIPT_DIR/../config/logslice.json"
+CONFIG_FIELD=1
+CONFIG_MAX_LINES=0
+
+fail() {
+  printf 'logslice: %s\n' "$1" >&2
+  exit 2
+}
+
+for arg in "$@"; do
+  case $arg in
+    --config=*) CONFIG=${arg#--config=} ;;
+  esac
+done
+
+load_config "$CONFIG" || fail "cannot read config: $CONFIG"
+
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --from) [ "$#" -ge 2 ] || fail "missing value for --from"; FROM=$2; shift 2 ;;
+    --to) [ "$#" -ge 2 ] || fail "missing value for --to"; TO=$2; shift 2 ;;
+    --field) [ "$#" -ge 2 ] || fail "missing value for --field"; FIELD=$2; shift 2 ;;
+    --grep) [ "$#" -ge 2 ] || fail "missing value for --grep"; PATTERN=$2; shift 2 ;;
+    --max) [ "$#" -ge 2 ] || fail "missing value for --max"; MAX_LINES=$2; shift 2 ;;
+    --out) [ "$#" -ge 2 ] || fail "missing value for --out"; OUT=$2; shift 2 ;;
+    --config=*) shift ;;
+    --invert) INVERT=1; shift ;;
+    --stats) STATS=1; shift ;;
+    -h|--help) logslice_usage; exit 0 ;;
+    --) shift; break ;;
+    -*) fail "unknown option: $1" ;;
+    *) break ;;
+  esac
+done
+
+[ -n "$FIELD" ] || FIELD=$CONFIG_FIELD
+[ -n "$MAX_LINES" ] || MAX_LINES=$CONFIG_MAX_LINES
+
+case $FIELD in
+  ''|*[!0-9]*) fail "--field must be a positive integer" ;;
+esac
+if [ "$FIELD" -lt 1 ]; then
+  fail "--field must be a positive integer"
+fi
+
+case $MAX_LINES in
+  ''|*[!0-9]*) fail "--max must be a non-negative integer" ;;
+esac
+
+if [ -n "$FROM" ] && ! valid_stamp "$FROM"; then
+  fail "bad timestamp: $FROM (want YYYY-MM-DDTHH:MM:SS)"
+fi
+if [ -n "$TO" ] && ! valid_stamp "$TO"; then
+  fail "bad timestamp: $TO (want YYYY-MM-DDTHH:MM:SS)"
+fi
+
+for src in "$@"; do
+  if [ ! -r "$src" ]; then
+    fail "cannot read: $src"
+  fi
+done
+
+if [ -n "$OUT" ] && [ "$OUT" != "-" ]; then
+  : > "$OUT" || fail "cannot write: $OUT"
+  exec > "$OUT"
+fi
+
+if [ "$#" -eq 0 ]; then
+  logslice_filter "$FROM" "$TO" "$FIELD" "$PATTERN" "$INVERT" "$MAX_LINES" "$STATS"
+else
+  logslice_filter "$FROM" "$TO" "$FIELD" "$PATTERN" "$INVERT" "$MAX_LINES" "$STATS" "$@"
+fi
